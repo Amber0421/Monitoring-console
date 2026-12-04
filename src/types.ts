@@ -2,16 +2,16 @@ export type TokenId = 'Dev' | 'TB' | 'WIUM';
 export type AlertType = 'buy' | 'sell';
 export type ViewId = 'overview' | TokenId | 'history' | 'settings';
 
-export interface AlertRange {
+/** 单向阈值：buy = 买入下限，sell = 卖出上限；只比对小数点后前四位 */
+export interface AlertRule {
   enabled: boolean;
-  min: string;
-  max: string;
+  threshold: string;
 }
 
 export interface TokenConfig {
   enabled: boolean;
-  buy: AlertRange;
-  sell: AlertRange;
+  buy: AlertRule;
+  sell: AlertRule;
 }
 
 export interface AppConfig {
@@ -19,6 +19,8 @@ export interface AppConfig {
   pollIntervalMs: number;
   cooldownMinutes: number;
   sidebarCollapsed: boolean;
+  /** Android 前台服务保活，熄屏锁屏仍持续轮询 */
+  foregroundService: boolean;
 }
 
 export interface PriceInfo {

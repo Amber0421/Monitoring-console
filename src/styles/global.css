@@ -855,6 +855,20 @@ a {
   margin-top: 10px;
 }
 
+.range-inputs.single label {
+  max-width: 100%;
+}
+
+.settings-row .switch input {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.settings-note strong {
+  color: var(--green-deep);
+}
+
 .source-list {
   margin: 10px 0 8px;
   padding: 0;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App } from '@capacitor/app';
+import { isAndroid, startBackgroundMonitor, stopBackgroundMonitor } from '../services/background';
 import { MonitorEngine, type EngineCallbacks } from '../services/monitor';
 import {
   checkNotificationPermission,
@@ -20,7 +21,7 @@ import {
 } from '../services/storage';
 import type {
   AlertEvent,
-  AlertRange,
+  AlertRule,
   AlertState,
   AppConfig,
   PriceHistory,
@@ -106,6 +107,7 @@ export function useMonitor() {
     })();
     return () => {
       cancelled = true;
+      void stopBackgroundMonitor();
       engineRef.current?.stop();
       engineRef.current = null;
     };
@@ -118,14 +120,32 @@ export function useMonitor() {
     engineRef.current?.updateConfig(config);
   }, [config, hydrated]);
 
+  // 关闭保活开关或暂停监控时，立即停止原生前台服务
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!config.foregroundService || !running) void stopBackgroundMonitor();
+  }, [config.foregroundService, running, hydrated]);
+
+  const resumeFromBackground = useCallback(async (disposed: boolean) => {
+    await stopBackgroundMonitor();
+    const latest = await loadAlertStates();
+    if (disposed) return;
+    statesRef.current = latest;
+    engineRef.current?.updateStates(latest);
+    void engineRef.current?.pollNow();
+    void checkNotificationPermission().then(setPermission);
+  }, []);
+
   useEffect(() => {
     let disposed = false;
     void App.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
-        void engineRef.current?.pollNow();
-        void checkNotificationPermission().then(setPermission);
+        void resumeFromBackground(disposed);
       } else {
         void saveHistory(historyRef.current);
+        if (configRef.current.foregroundService && engineRef.current?.isRunning) {
+          void startBackgroundMonitor(true);
+        }
       }
     })
       .then((handle) => {
@@ -137,19 +157,23 @@ export function useMonitor() {
       })
       .catch(() => undefined);
 
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void engineRef.current?.pollNow();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void resumeFromBackground(disposed);
+      } else if (configRef.current.foregroundService && engineRef.current?.isRunning) {
+        void startBackgroundMonitor(true);
+      }
     };
-    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       disposed = true;
       appListenerRef.current?.remove();
       appListenerRef.current = null;
-      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', onVisibility);
       void saveHistory(historyRef.current);
     };
-  }, []);
+  }, [resumeFromBackground]);
 
   const updateToken = useCallback((id: TokenId, patch: Partial<TokenConfig>) => {
     setConfig((prev) => ({
@@ -159,7 +183,7 @@ export function useMonitor() {
   }, []);
 
   const updateRange = useCallback(
-    (id: TokenId, side: 'buy' | 'sell', patch: Partial<AlertRange>) => {
+    (id: TokenId, side: 'buy' | 'sell', patch: Partial<AlertRule>) => {
       setConfig((prev) => {
         const current = prev.tokens[id];
         return {
@@ -174,12 +198,12 @@ export function useMonitor() {
     [],
   );
 
-  const setPollInterval = useCallback((ms: number) => {
-    setConfig((prev) => ({ ...prev, pollIntervalMs: ms }));
-  }, []);
-
   const setCooldown = useCallback((minutes: number) => {
     setConfig((prev) => ({ ...prev, cooldownMinutes: minutes }));
+  }, []);
+
+  const setForegroundService = useCallback((enabled: boolean) => {
+    setConfig((prev) => ({ ...prev, foregroundService: enabled }));
   }, []);
 
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
@@ -198,10 +222,14 @@ export function useMonitor() {
     if (!engine) return;
     if (engine.isRunning) {
       engine.stop();
+      void stopBackgroundMonitor();
       setRunning(false);
     } else {
       engine.start(configRef.current, callbacks);
       setRunning(true);
+      if (document.visibilityState === 'hidden' && configRef.current.foregroundService) {
+        void startBackgroundMonitor(true);
+      }
     }
   }, [callbacks]);
 
@@ -231,10 +259,11 @@ export function useMonitor() {
     permission,
     errors,
     lastTick,
+    foregroundAvailable: isAndroid(),
     updateToken,
     updateRange,
-    setPollInterval,
     setCooldown,
+    setForegroundService,
     setSidebarCollapsed,
     resetConfig,
     toggleRunning,

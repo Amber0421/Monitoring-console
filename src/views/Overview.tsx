@@ -15,14 +15,14 @@ export function Overview({ config, prices, running, lastTick, onNavigate }: Over
       <section className="hero-card">
         <div>
           <p className="eyebrow">DEVIUM · 三币种监控</p>
-          <h2>价格落入区间，立刻提醒你</h2>
+          <h2>每秒采集，命中阈值立刻提醒</h2>
           <p className="hero-desc">
-            Dev / TB / WIUM 全天轮询，买进卖出区间独立设置。配置自动保存在本机，重启不丢失。
+            Dev / TB / WIUM 每秒拉取最新价，只比对小数点后前四位；买入下限、卖出上限独立设置，配置自动保存在本机。
           </p>
         </div>
         <div className="hero-state">
           <span className={`state-badge ${running ? 'is-on' : ''}`}>
-            {running ? '24H 监控中' : '已暂停'}
+            {running ? '每秒监控中' : '已暂停'}
           </span>
           <small>
             上次刷新 {lastTick ? new Date(lastTick).toLocaleTimeString('zh-CN', { hour12: false }) : '--:--:--'}
@@ -54,7 +54,7 @@ export function Overview({ config, prices, running, lastTick, onNavigate }: Over
               <div className="summary-tags">
                 <span className={tokenConfig.buy.enabled ? 'tag tag-buy' : 'tag'}>买</span>
                 <span className={tokenConfig.sell.enabled ? 'tag tag-sell' : 'tag'}>卖</span>
-                <span className="tag">每 {Math.round(config.pollIntervalMs / 1000)}s</span>
+                <span className="tag">每秒</span>
               </div>
               <span className="summary-cta">查看并编辑 →</span>
             </button>
@@ -63,10 +63,12 @@ export function Overview({ config, prices, running, lastTick, onNavigate }: Over
       </div>
 
       <section className="notice-card">
-        <h4>后台轮询说明</h4>
+        <h4>采集与保活说明</h4>
         <p>
-          应用在前台持续轮询；切到后台后，Android / iOS 的系统省电策略会限制定时器和网络请求。
-          想要尽可能接近 24 小时不间断，请把本 App 加入系统的「后台运行 / 电池白名单」并允许后台通知。
+          每个币种每秒拉取一次最新价，拿到立即按小数点后前四位判断并推送，不延迟。
+          Android 可在设置中开启前台服务，熄屏 / 锁屏由原生服务持续监控（状态栏常驻通知请勿划掉）；
+          厂商省电策略仍可能回收服务，建议关闭电池优化并加入后台白名单。
+          iOS 受系统限制，退到后台后无法保证高频轮询。
         </p>
       </section>
     </div>

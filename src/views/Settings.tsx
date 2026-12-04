@@ -6,21 +6,14 @@ interface SettingsProps {
   config: AppConfig;
   permission: PermissionValue;
   running: boolean;
-  onPollInterval: (ms: number) => void;
+  foregroundAvailable: boolean;
+  onForegroundService: (enabled: boolean) => void;
   onCooldown: (minutes: number) => void;
   onRequestPermission: () => void;
   onToggleRunning: () => void;
   onPollNow: () => void;
   onReset: () => void;
 }
-
-const INTERVALS = [
-  { label: '10 秒', value: 10_000 },
-  { label: '30 秒', value: 30_000 },
-  { label: '1 分钟', value: 60_000 },
-  { label: '2 分钟', value: 120_000 },
-  { label: '5 分钟', value: 300_000 },
-];
 
 const PERMISSION_TEXT: Record<PermissionValue, string> = {
   granted: '已授权',
@@ -32,7 +25,8 @@ export function Settings({
   config,
   permission,
   running,
-  onPollInterval,
+  foregroundAvailable,
+  onForegroundService,
   onCooldown,
   onRequestPermission,
   onToggleRunning,
@@ -62,20 +56,10 @@ export function Settings({
       </section>
 
       <section className="settings-card">
-        <h3>轮询与防抖</h3>
+        <h3>采集频率与防抖</h3>
         <div className="settings-row">
-          <label htmlFor="poll-interval">轮询间隔</label>
-          <select
-            id="poll-interval"
-            value={config.pollIntervalMs}
-            onChange={(event) => onPollInterval(Number(event.target.value))}
-          >
-            {INTERVALS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+          <label>价格采集频率</label>
+          <span className="permission-badge granted">每秒 1 次（固定）</span>
         </div>
         <div className="settings-row">
           <label htmlFor="cooldown">重复告警间隔（分钟）</label>
@@ -90,7 +74,8 @@ export function Settings({
           />
         </div>
         <p className="settings-note">
-          同一币种、同一方向，只有价格「新进入」区间且距上次提醒超过该间隔才会再次推送，避免短时间疯狂弹窗。
+          每次拿到价格立即判断：实时价与阈值都只比对小数点后前四位，截断价 ≥ 阈值即推送。
+          同一方向只有从「未命中」变为「命中」且距上次提醒超过该间隔才会再次推送，避免短时间疯狂弹窗。
         </p>
         <div className="settings-row">
           <button type="button" className="ghost-btn" onClick={onToggleRunning}>
@@ -100,6 +85,31 @@ export function Settings({
             立即刷新一次
           </button>
         </div>
+      </section>
+
+      <section className="settings-card">
+        <h3>后台保活</h3>
+        {foregroundAvailable && (
+          <div className="settings-row">
+            <label htmlFor="foreground-service">Android 前台服务（熄屏持续监控）</label>
+            <label className="switch">
+              <input
+                id="foreground-service"
+                type="checkbox"
+                checked={config.foregroundService}
+                onChange={(event) => onForegroundService(event.target.checked)}
+              />
+              <span className="switch-track" />
+            </label>
+          </div>
+        )}
+        <p className="settings-note">
+          <strong>Android：</strong>开启后状态栏会显示常驻通知，熄屏 / 锁屏时由原生服务每秒轮询并推送告警，请勿划掉该通知；
+          仍建议关闭电池优化、允许自启动与后台运行。厂商省电策略可能回收服务，无法 100% 保证 24 小时不间断。
+          <br />
+          <strong>iOS：</strong>系统禁止无限高频后台轮询，退到后台后定时器会被冻结，无法保证 24 小时每秒采集；
+          仅在前台及短暂后台时间内生效，这是 iOS 的系统边界。
+        </p>
       </section>
 
       <section className="settings-card">
@@ -120,16 +130,15 @@ export function Settings({
       </section>
 
       <section className="settings-card">
-        <h3>存储与后台</h3>
+        <h3>本地存储</h3>
         <p className="settings-note">
-          币种开关、买卖区间、告警开关、轮询间隔均本地持久化；原生端优先使用安全存储。
-          App 切到后台后受系统省电策略限制，建议加入后台运行白名单以保持 24 小时监控。
+          币种开关、买入下限、卖出上限、告警开关、保活开关均本地持久化；原生端优先使用安全存储。
         </p>
         <button
           type="button"
           className="danger-btn"
           onClick={() => {
-            if (window.confirm('确定恢复默认配置？所有币种区间与开关将被清空。')) onReset();
+            if (window.confirm('确定恢复默认配置？所有币种阈值与开关将被清空。')) onReset();
           }}
         >
           恢复默认配置

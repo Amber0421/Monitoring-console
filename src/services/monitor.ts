@@ -1,6 +1,7 @@
 import { TOKEN_LIST } from '../data/tokens';
 import { fetchPrice } from './api';
 import { sendAlertNotification } from './notifications';
+import { hitThreshold, POLL_INTERVAL_MS } from './rules';
 import { saveAlertStates } from './storage';
 import type {
   AlertEvent,
@@ -18,17 +19,10 @@ export interface EngineCallbacks {
   onAlert: (event: AlertEvent) => void;
 }
 
-function inRange(price: number, min: string, max: string): boolean {
-  if (!min.trim() || !max.trim()) return false;
-  const lo = Number(min);
-  const hi = Number(max);
-  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return false;
-  return price >= Math.min(lo, hi) && price <= Math.max(lo, hi);
-}
-
 /**
- * 24 小时轮询 + 区间告警引擎。
- * 防抖策略：仅在价格「进入」区间时触发，且同一方向需间隔 cooldownMinutes。
+ * 每秒轮询 + 阈值告警引擎。
+ * 命中规则：实时价与阈值都截断到小数点后 4 位，截断价 >= 阈值即触发。
+ * 防抖：仅在「未命中 → 命中」的瞬间触发，且同一方向需间隔 cooldownMinutes。
  */
 export class MonitorEngine {
   private config: AppConfig | null = null;
@@ -79,8 +73,7 @@ export class MonitorEngine {
 
   private armTimer(): void {
     if (this.timer !== null) clearInterval(this.timer);
-    const interval = Math.max(10_000, this.config?.pollIntervalMs ?? 30_000);
-    this.timer = setInterval(() => void this.tick(), interval);
+    this.timer = setInterval(() => void this.tick(), POLL_INTERVAL_MS);
   }
 
   private async tick(): Promise<void> {
@@ -134,16 +127,16 @@ export class MonitorEngine {
     cooldownMs: number,
     cb: EngineCallbacks,
   ): Promise<boolean> {
-    const range = type === 'buy' ? tokenCfg.buy : tokenCfg.sell;
+    const rule = type === 'buy' ? tokenCfg.buy : tokenCfg.sell;
     const stateKey = type === 'buy' ? 'lastInBuyRange' : 'lastInSellRange';
     const timeKey = type === 'buy' ? 'lastBuyAlertAt' : 'lastSellAlertAt';
 
-    if (!range.enabled) {
+    if (!rule.enabled) {
       state[stateKey] = false;
       return false;
     }
 
-    const hit = inRange(price, range.min, range.max);
+    const hit = hitThreshold(price, rule.threshold);
     const wasHit = state[stateKey] ?? false;
     const lastAt = state[timeKey] ?? 0;
     const cooled = now - lastAt >= cooldownMs;

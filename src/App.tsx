@@ -85,7 +85,7 @@ export default function App() {
               <section className="section-head">
                 <div>
                   <h2>{TOKEN_MAP[view as TokenId].id} 监控</h2>
-                  <p>分别设置买入与卖出价格区间，开启后价格落入区间即推送提醒。</p>
+                  <p>分别设置买入下限与卖出上限，价格前四位达到阈值即推送提醒。</p>
                 </div>
               </section>
               {TOKEN_LIST.filter((meta) => meta.id === (view as TokenId)).map((meta) => (
@@ -99,8 +99,8 @@ export default function App() {
                   lastAlert={monitor.events.find((event) => event.token === meta.id)}
                   onToggleMonitor={(enabled) => monitor.updateToken(meta.id, { enabled })}
                   onToggleRange={(side, enabled) => monitor.updateRange(meta.id, side, { enabled })}
-                  onRangeValue={(side, field, value) =>
-                    monitor.updateRange(meta.id, side, { [field]: value })
+                  onRangeValue={(side, value) =>
+                    monitor.updateRange(meta.id, side, { threshold: value })
                   }
                 />
               ))}
@@ -114,7 +114,8 @@ export default function App() {
               config={monitor.config}
               permission={monitor.permission}
               running={monitor.running}
-              onPollInterval={monitor.setPollInterval}
+              foregroundAvailable={monitor.foregroundAvailable}
+              onForegroundService={monitor.setForegroundService}
               onCooldown={monitor.setCooldown}
               onRequestPermission={() => void monitor.requestPermission()}
               onToggleRunning={monitor.toggleRunning}

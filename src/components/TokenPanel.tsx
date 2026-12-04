@@ -12,7 +12,7 @@ interface TokenPanelProps {
   lastAlert?: AlertEvent;
   onToggleMonitor: (enabled: boolean) => void;
   onToggleRange: (side: AlertType, enabled: boolean) => void;
-  onRangeValue: (side: AlertType, field: 'min' | 'max', value: string) => void;
+  onRangeValue: (side: AlertType, value: string) => void;
 }
 
 export function TokenPanel({
@@ -34,7 +34,7 @@ export function TokenPanel({
         <div className="token-avatar">{meta.id.charAt(0)}</div>
         <div className="token-title">
           <h3>{meta.id}</h3>
-          <span>{meta.symbol} · 实时价格</span>
+          <span>{meta.symbol} · 每秒刷新的实时价格</span>
         </div>
         <div className="token-price">
           <strong>{info ? `$${formatPrice(info.price)}` : '--'}</strong>
@@ -68,19 +68,17 @@ export function TokenPanel({
       <div className="range-grid">
         <RangeEditor
           type="buy"
-          range={config.buy}
+          rule={config.buy}
           currentPrice={info?.price ?? null}
           onToggle={(enabled) => onToggleRange('buy', enabled)}
-          onMinChange={(value) => onRangeValue('buy', 'min', value)}
-          onMaxChange={(value) => onRangeValue('buy', 'max', value)}
+          onThresholdChange={(value) => onRangeValue('buy', value)}
         />
         <RangeEditor
           type="sell"
-          range={config.sell}
+          rule={config.sell}
           currentPrice={info?.price ?? null}
           onToggle={(enabled) => onToggleRange('sell', enabled)}
-          onMinChange={(value) => onRangeValue('sell', 'min', value)}
-          onMaxChange={(value) => onRangeValue('sell', 'max', value)}
+          onThresholdChange={(value) => onRangeValue('sell', value)}
         />
       </div>
 

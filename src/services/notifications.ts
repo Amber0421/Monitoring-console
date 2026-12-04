@@ -1,4 +1,5 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { ALERT_VERB } from './rules';
 import type { AlertType, TokenId } from '../types';
 
 export type PermissionValue = 'granted' | 'denied' | 'prompt';
@@ -37,13 +38,12 @@ export async function sendAlertNotification(
   type: AlertType,
   price: number,
 ): Promise<void> {
-  const verb = type === 'buy' ? '买进' : '卖出';
   await LocalNotifications.schedule({
     notifications: [
       {
         id: nextNotificationId++,
-        title: `${token} ${verb}！！！`,
-        body: `触发价 $${price.toPrecision(6)}，已落入你设置的区间`,
+        title: `${token} ${ALERT_VERB[type]}！！！`,
+        body: `触发价 $${price.toPrecision(6)}，已达到你设置的阈值`,
         schedule: { at: new Date(Date.now() + 300) },
         sound: 'default',
         extra: { token, type, price },

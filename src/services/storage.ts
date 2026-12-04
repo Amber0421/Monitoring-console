@@ -1,5 +1,14 @@
 import { Preferences } from '@capacitor/preferences';
-import type { AlertEvent, AlertState, AppConfig, PriceHistory, TokenId } from '../types';
+import { POLL_INTERVAL_MS } from './rules';
+import type {
+  AlertEvent,
+  AlertRule,
+  AlertState,
+  AppConfig,
+  PriceHistory,
+  TokenConfig,
+  TokenId,
+} from '../types';
 
 const CFG_KEY = 'devium-monitor.config.v1';
 const STATE_KEY = 'devium-monitor.alertState.v1';
@@ -61,16 +70,41 @@ function parse<T>(raw: string | null, fallback: T): T {
 }
 
 export function defaultConfig(): AppConfig {
-  const token = () => ({
+  const token = (): TokenConfig => ({
     enabled: true,
-    buy: { enabled: false, min: '', max: '' },
-    sell: { enabled: false, min: '', max: '' },
+    buy: { enabled: false, threshold: '' },
+    sell: { enabled: false, threshold: '' },
   });
   return {
     tokens: { Dev: token(), TB: token(), WIUM: token() },
-    pollIntervalMs: 30_000,
+    pollIntervalMs: POLL_INTERVAL_MS,
     cooldownMinutes: 15,
     sidebarCollapsed: false,
+    foregroundService: true,
+  };
+}
+
+/** 兼容旧版区间配置：buy 取 min（下限），sell 取 max（上限）。 */
+function normalizeRule(raw: unknown, legacyField: 'min' | 'max'): AlertRule {
+  if (!raw || typeof raw !== 'object') return { enabled: false, threshold: '' };
+  const item = raw as Record<string, unknown>;
+  const threshold =
+    typeof item.threshold === 'string'
+      ? item.threshold
+      : typeof item[legacyField] === 'string'
+        ? (item[legacyField] as string)
+        : '';
+  return { enabled: Boolean(item.enabled), threshold };
+}
+
+function normalizeToken(raw: unknown): TokenConfig {
+  const base = defaultConfig().tokens.Dev;
+  if (!raw || typeof raw !== 'object') return base;
+  const item = raw as Record<string, unknown>;
+  return {
+    enabled: typeof item.enabled === 'boolean' ? item.enabled : base.enabled,
+    buy: normalizeRule(item.buy, 'min'),
+    sell: normalizeRule(item.sell, 'max'),
   };
 }
 
@@ -83,14 +117,19 @@ const EMPTY_HISTORY: PriceHistory = { Dev: [], TB: [], WIUM: [] };
 export async function loadConfig(): Promise<AppConfig> {
   const saved = parse<Partial<AppConfig>>(await readRaw(CFG_KEY), {});
   const base = defaultConfig();
+  const rawTokens = (saved.tokens ?? {}) as Partial<Record<TokenId, unknown>>;
   return {
     ...base,
     ...saved,
     tokens: {
-      Dev: { ...base.tokens.Dev, ...(saved.tokens?.Dev ?? {}) },
-      TB: { ...base.tokens.TB, ...(saved.tokens?.TB ?? {}) },
-      WIUM: { ...base.tokens.WIUM, ...(saved.tokens?.WIUM ?? {}) },
+      Dev: normalizeToken(rawTokens.Dev),
+      TB: normalizeToken(rawTokens.TB),
+      WIUM: normalizeToken(rawTokens.WIUM),
     },
+    // 每秒采集是硬要求，忽略历史配置中的旧间隔值
+    pollIntervalMs: POLL_INTERVAL_MS,
+    foregroundService:
+      typeof saved.foregroundService === 'boolean' ? saved.foregroundService : base.foregroundService,
   };
 }
 

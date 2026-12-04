@@ -1,82 +1,71 @@
 import { formatPrice } from '../data/tokens';
-import type { AlertRange, AlertType } from '../types';
+import { hitThreshold, truncate4 } from '../services/rules';
+import type { AlertRule, AlertType } from '../types';
 
 interface RangeEditorProps {
   type: AlertType;
-  range: AlertRange;
+  rule: AlertRule;
   currentPrice: number | null;
   onToggle: (enabled: boolean) => void;
-  onMinChange: (value: string) => void;
-  onMaxChange: (value: string) => void;
+  onThresholdChange: (value: string) => void;
 }
 
 export function RangeEditor({
   type,
-  range,
+  rule,
   currentPrice,
   onToggle,
-  onMinChange,
-  onMaxChange,
+  onThresholdChange,
 }: RangeEditorProps) {
-  const lo = Number(range.min);
-  const hi = Number(range.max);
-  const valid = range.min.trim() !== '' && range.max.trim() !== '' &&
-    Number.isFinite(lo) && Number.isFinite(hi);
-  const reversed = valid && lo > hi;
-  const hit =
-    valid && currentPrice !== null &&
-    currentPrice >= Math.min(lo, hi) && currentPrice <= Math.max(lo, hi);
+  const raw = Number(rule.threshold);
+  const valid = rule.threshold.trim() !== '' && Number.isFinite(raw);
+  const hit = valid && currentPrice !== null && hitThreshold(currentPrice, rule.threshold);
+  const p4 = currentPrice === null || !Number.isFinite(currentPrice) ? null : truncate4(currentPrice);
+  const label = type === 'buy' ? '买入下限' : '卖出上限';
+  const hint =
+    type === 'buy'
+      ? '价格前四位 ≥ 下限 → 推送「XX 买进！！！」'
+      : '价格前四位 ≥ 上限 → 推送「XX 卖出！！！」';
 
   return (
     <section className={`range-card ${type}`}>
       <header className="range-head">
         <div>
           <h4>{type === 'buy' ? '买入提醒' : '卖出提醒'}</h4>
-          <span className="range-sub">价格落入区间时推送</span>
+          <span className="range-sub">{hint}</span>
         </div>
-        <label className="switch" title={range.enabled ? '关闭提醒' : '开启提醒'}>
+        <label className="switch" title={rule.enabled ? '关闭提醒' : '开启提醒'}>
           <input
             type="checkbox"
-            checked={range.enabled}
+            checked={rule.enabled}
             onChange={(event) => onToggle(event.target.checked)}
           />
           <span className="switch-track" />
         </label>
       </header>
 
-      <div className="range-inputs">
+      <div className="range-inputs single">
         <label>
-          <span>下限</span>
+          <span>{label}</span>
           <input
             type="number"
             inputMode="decimal"
             step="any"
             placeholder="0.0000"
-            value={range.min}
-            onChange={(event) => onMinChange(event.target.value)}
-          />
-        </label>
-        <span className="range-dash">~</span>
-        <label>
-          <span>上限</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            step="any"
-            placeholder="0.0000"
-            value={range.max}
-            onChange={(event) => onMaxChange(event.target.value)}
+            value={rule.threshold}
+            onChange={(event) => onThresholdChange(event.target.value)}
           />
         </label>
       </div>
 
       <footer className="range-foot">
-        {reversed ? (
-          <span className="range-warn">下限大于上限，将按自动校正后的区间判断</span>
-        ) : hit && range.enabled ? (
-          <span className="range-hit">当前价在区间内</span>
+        {hit && rule.enabled ? (
+          <span className="range-hit">已命中 · 实时价前四位 ${p4?.toFixed(4)}</span>
         ) : (
-          <span>当前价 {currentPrice === null ? '--' : `$${formatPrice(currentPrice)}`}</span>
+          <span>
+            当前价 {currentPrice === null ? '--' : `$${formatPrice(currentPrice)}`}
+            {p4 !== null ? ` · 前四位 $${p4.toFixed(4)}` : ''}
+          </span>
         )}
       </footer>
     </section>
