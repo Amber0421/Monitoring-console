@@ -1,7 +1,7 @@
 import { TOKEN_LIST } from '../data/tokens';
 import { fetchPrice } from './api';
 import { sendAlertNotification } from './notifications';
-import { hitThreshold, POLL_INTERVAL_MS } from './rules';
+import { evaluateAlert, POLL_INTERVAL_MS } from './rules';
 import { saveAlertStates } from './storage';
 import type {
   AlertEvent,
@@ -21,8 +21,8 @@ export interface EngineCallbacks {
 
 /**
  * 每秒轮询 + 阈值告警引擎。
- * 命中规则：实时价与阈值都截断到小数点后 4 位，截断价 >= 阈值即触发。
- * 防抖：仅在「未命中 → 命中」的瞬间触发，且同一方向需间隔 cooldownMinutes。
+ * 判定：实时价按用户设置价的小数位截断；买入 <= 设置价，卖出 >= 设置价。
+ * 防抖：仅在「未命中 → 命中」瞬间触发；冷却开启时还需间隔 cooldownMinutes。
  */
 export class MonitorEngine {
   private config: AppConfig | null = null;
@@ -111,8 +111,8 @@ export class MonitorEngine {
     const cooldownMs = Math.max(0, cfg.cooldownMinutes) * 60_000;
     let dirty = false;
 
-    dirty = (await this.checkSide(id, 'buy', price, tokenCfg, state, now, cooldownMs, cb)) || dirty;
-    dirty = (await this.checkSide(id, 'sell', price, tokenCfg, state, now, cooldownMs, cb)) || dirty;
+    dirty = (await this.checkSide(id, 'buy', price, tokenCfg, state, now, cooldownMs, cfg, cb)) || dirty;
+    dirty = (await this.checkSide(id, 'sell', price, tokenCfg, state, now, cooldownMs, cfg, cb)) || dirty;
 
     if (dirty) await saveAlertStates(this.states);
   }
@@ -125,6 +125,7 @@ export class MonitorEngine {
     state: AlertState,
     now: number,
     cooldownMs: number,
+    cfg: AppConfig,
     cb: EngineCallbacks,
   ): Promise<boolean> {
     const rule = type === 'buy' ? tokenCfg.buy : tokenCfg.sell;
@@ -136,10 +137,10 @@ export class MonitorEngine {
       return false;
     }
 
-    const hit = hitThreshold(price, rule.threshold);
+    const hit = evaluateAlert(price, rule.threshold, type);
     const wasHit = state[stateKey] ?? false;
     const lastAt = state[timeKey] ?? 0;
-    const cooled = now - lastAt >= cooldownMs;
+    const cooled = !cfg.cooldownEnabled || now - lastAt >= cooldownMs;
 
     state[stateKey] = hit;
     if (!hit || wasHit || !cooled) return false;

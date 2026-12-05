@@ -85,7 +85,7 @@ export default function App() {
               <section className="section-head">
                 <div>
                   <h2>{TOKEN_MAP[view as TokenId].id} 监控</h2>
-                  <p>分别设置买入下限与卖出上限，价格前四位达到阈值即推送提醒。</p>
+                  <p>设置买入价与卖出价，按输入小数位截取实时价判断；详情页可查看小时分析报告。</p>
                 </div>
               </section>
               {TOKEN_LIST.filter((meta) => meta.id === (view as TokenId)).map((meta) => (
@@ -95,6 +95,8 @@ export default function App() {
                   info={monitor.prices[meta.id]}
                   config={monitor.config.tokens[meta.id]}
                   points={monitor.history[meta.id]}
+                  analyses={monitor.analyses.filter((item) => item.token === meta.id)}
+                  bucket={monitor.hourBuckets[meta.id]}
                   error={monitor.errors[meta.id]}
                   lastAlert={monitor.events.find((event) => event.token === meta.id)}
                   onToggleMonitor={(enabled) => monitor.updateToken(meta.id, { enabled })}
@@ -117,6 +119,7 @@ export default function App() {
               foregroundAvailable={monitor.foregroundAvailable}
               onForegroundService={monitor.setForegroundService}
               onCooldown={monitor.setCooldown}
+              onCooldownToggle={monitor.setCooldownEnabled}
               onRequestPermission={() => void monitor.requestPermission()}
               onToggleRunning={monitor.toggleRunning}
               onPollNow={monitor.pollNow}

@@ -869,6 +869,169 @@ a {
   color: var(--green-deep);
 }
 
+/* ---------- 币种详情标签 / 小时分析 ---------- */
+.panel-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0 12px;
+  border-bottom: 2px solid var(--green-deep);
+}
+
+.panel-tabs button {
+  padding: 7px 14px;
+  border: 2px solid transparent;
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.panel-tabs button.is-active {
+  background: var(--green-light);
+  border-color: var(--green-deep);
+  color: var(--green-deep);
+}
+
+.analysis-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.analysis-head h4 {
+  margin: 0;
+  color: var(--green-deep);
+  font-size: 13px;
+}
+
+.analysis-head span {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.analysis-card,
+.analysis-report {
+  background: var(--card);
+  border: 2px solid var(--green-deep);
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 var(--green-deep);
+}
+
+.analysis-card {
+  padding: 12px 14px;
+}
+
+.analysis-card.is-live {
+  background: #fffdf6;
+}
+
+.analysis-time {
+  margin-bottom: 8px;
+  color: var(--green-deep);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.analysis-ohlc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.analysis-ohlc b {
+  color: var(--ink);
+  font-family: var(--mono);
+}
+
+.analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.analysis-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  background: #f2f7ea;
+  border: 1px solid var(--green-light);
+  border-radius: 2px;
+}
+
+.analysis-grid span {
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+
+.analysis-grid strong {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--green-deep);
+}
+
+.analysis-advice {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.analysis-disclaimer {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: #a4703d;
+}
+
+.analysis-subtitle {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--green-deep);
+}
+
+.analysis-empty {
+  margin: 8px 0;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.analysis-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.analysis-report summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--green-deep);
+  cursor: pointer;
+}
+
+.analysis-report .report-samples {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.analysis-report .analysis-body {
+  padding: 0 12px 12px;
+}
+
 .source-list {
   margin: 10px 0 8px;
   padding: 0;

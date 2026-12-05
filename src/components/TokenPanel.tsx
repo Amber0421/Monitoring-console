@@ -1,5 +1,15 @@
+import { useState } from 'react';
 import { formatPrice, type TokenMeta } from '../data/tokens';
-import type { AlertEvent, AlertType, PriceInfo, PricePoint, TokenConfig } from '../types';
+import type {
+  AlertEvent,
+  AlertType,
+  HourBucket,
+  HourlyAnalysis,
+  PriceInfo,
+  PricePoint,
+  TokenConfig,
+} from '../types';
+import { HourlyAnalysisPanel } from './HourlyAnalysisPanel';
 import { PriceSparkline } from './PriceSparkline';
 import { RangeEditor } from './RangeEditor';
 
@@ -8,6 +18,8 @@ interface TokenPanelProps {
   info: PriceInfo | null;
   config: TokenConfig;
   points: PricePoint[];
+  analyses: HourlyAnalysis[];
+  bucket: HourBucket;
   error?: string;
   lastAlert?: AlertEvent;
   onToggleMonitor: (enabled: boolean) => void;
@@ -20,12 +32,15 @@ export function TokenPanel({
   info,
   config,
   points,
+  analyses,
+  bucket,
   error,
   lastAlert,
   onToggleMonitor,
   onToggleRange,
   onRangeValue,
 }: TokenPanelProps) {
+  const [tab, setTab] = useState<'monitor' | 'analysis'>('monitor');
   const change = info?.changeRatio ?? 0;
 
   return (
@@ -63,30 +78,55 @@ export function TokenPanel({
 
       {error && <div className="token-error">拉取失败：{error}</div>}
 
-      <PriceSparkline points={points} />
-
-      <div className="range-grid">
-        <RangeEditor
-          type="buy"
-          rule={config.buy}
-          currentPrice={info?.price ?? null}
-          onToggle={(enabled) => onToggleRange('buy', enabled)}
-          onThresholdChange={(value) => onRangeValue('buy', value)}
-        />
-        <RangeEditor
-          type="sell"
-          rule={config.sell}
-          currentPrice={info?.price ?? null}
-          onToggle={(enabled) => onToggleRange('sell', enabled)}
-          onThresholdChange={(value) => onRangeValue('sell', value)}
-        />
+      <div className="panel-tabs" role="tablist" aria-label={`${meta.id} 详情标签`}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'monitor'}
+          className={tab === 'monitor' ? 'is-active' : ''}
+          onClick={() => setTab('monitor')}
+        >
+          监控设置
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'analysis'}
+          className={tab === 'analysis' ? 'is-active' : ''}
+          onClick={() => setTab('analysis')}
+        >
+          小时分析
+        </button>
       </div>
 
-      {lastAlert && (
-        <footer className="token-foot">
-          最近提醒：{lastAlert.token} {lastAlert.type === 'buy' ? '买进' : '卖出'} ·{' '}
-          {new Date(lastAlert.at).toLocaleString('zh-CN', { hour12: false })}
-        </footer>
+      {tab === 'monitor' ? (
+        <>
+          <PriceSparkline points={points} />
+          <div className="range-grid">
+            <RangeEditor
+              type="buy"
+              rule={config.buy}
+              currentPrice={info?.price ?? null}
+              onToggle={(enabled) => onToggleRange('buy', enabled)}
+              onThresholdChange={(value) => onRangeValue('buy', value)}
+            />
+            <RangeEditor
+              type="sell"
+              rule={config.sell}
+              currentPrice={info?.price ?? null}
+              onToggle={(enabled) => onToggleRange('sell', enabled)}
+              onThresholdChange={(value) => onRangeValue('sell', value)}
+            />
+          </div>
+          {lastAlert && (
+            <footer className="token-foot">
+              最近提醒：{lastAlert.token} {lastAlert.type === 'buy' ? '买进' : '卖出'} ·{' '}
+              {new Date(lastAlert.at).toLocaleString('zh-CN', { hour12: false })}
+            </footer>
+          )}
+        </>
+      ) : (
+        <HourlyAnalysisPanel token={meta.id} analyses={analyses} bucket={bucket} />
       )}
     </article>
   );

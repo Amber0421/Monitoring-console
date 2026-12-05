@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App } from '@capacitor/app';
+import { analyzeHour, hourStartOf } from '../services/analysis';
 import { isAndroid, startBackgroundMonitor, stopBackgroundMonitor } from '../services/background';
 import { MonitorEngine, type EngineCallbacks } from '../services/monitor';
 import {
@@ -11,19 +12,25 @@ import {
   defaultAlertStates,
   defaultConfig,
   loadAlertStates,
+  loadAnalyses,
   loadConfig,
   loadEvents,
   loadHistory,
+  loadHourBuckets,
   saveAlertStates,
+  saveAnalyses,
   saveConfig,
   saveEvents,
   saveHistory,
+  saveHourBuckets,
 } from '../services/storage';
 import type {
   AlertEvent,
   AlertRule,
   AlertState,
   AppConfig,
+  HourBuckets,
+  HourlyAnalysis,
   PriceHistory,
   PriceInfo,
   TokenConfig,
@@ -32,12 +39,18 @@ import type {
 
 const EMPTY_PRICES: Record<TokenId, PriceInfo | null> = { Dev: null, TB: null, WIUM: null };
 const EMPTY_HISTORY: PriceHistory = { Dev: [], TB: [], WIUM: [] };
+const EMPTY_BUCKETS: HourBuckets = {
+  Dev: { hourStart: 0, prices: [] },
+  TB: { hourStart: 0, prices: [] },
+  WIUM: { hourStart: 0, prices: [] },
+};
 
 export function useMonitor() {
   const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [prices, setPrices] = useState<Record<TokenId, PriceInfo | null>>(EMPTY_PRICES);
   const [history, setHistory] = useState<PriceHistory>(EMPTY_HISTORY);
   const [events, setEvents] = useState<AlertEvent[]>([]);
+  const [analyses, setAnalyses] = useState<HourlyAnalysis[]>([]);
   const [running, setRunning] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [permission, setPermission] = useState<PermissionValue>('prompt');
@@ -49,7 +62,36 @@ export function useMonitor() {
   const statesRef = useRef<Record<TokenId, AlertState>>(defaultAlertStates());
   const eventsRef = useRef<AlertEvent[]>([]);
   const historyRef = useRef<PriceHistory>(EMPTY_HISTORY);
+  const analysesRef = useRef<HourlyAnalysis[]>([]);
+  const bucketsRef = useRef<HourBuckets>(EMPTY_BUCKETS);
   const appListenerRef = useRef<{ remove: () => void } | null>(null);
+
+  /** 把每个采样价写入当前小时桶；跨小时时结算上一小时并持久化报告 */
+  const ingestPrice = useCallback((id: TokenId, price: number, at: number) => {
+    const hour = hourStartOf(at);
+    const bucket = bucketsRef.current[id];
+    let settled: HourlyAnalysis | null = null;
+    let nextBucket = bucket;
+
+    if (bucket.hourStart !== hour) {
+      settled = analyzeHour(id, bucket);
+      nextBucket = { hourStart: hour, prices: [price] };
+    } else {
+      nextBucket = { hourStart: bucket.hourStart, prices: [...bucket.prices, price].slice(-4000) };
+    }
+
+    bucketsRef.current = { ...bucketsRef.current, [id]: nextBucket };
+    void saveHourBuckets(bucketsRef.current);
+
+    if (settled) {
+      const next = [settled, ...analysesRef.current]
+        .filter((item, index, list) => list.findIndex((candidate) => candidate.id === item.id) === index)
+        .slice(0, 504);
+      analysesRef.current = next;
+      setAnalyses(next);
+      void saveAnalyses(next);
+    }
+  }, []);
 
   const callbacks = useMemo<EngineCallbacks>(
     () => ({
@@ -64,6 +106,7 @@ export function useMonitor() {
         historyRef.current = nextHistory;
         setHistory(nextHistory);
         void saveHistory(nextHistory);
+        ingestPrice(id, info.price, info.updatedAt || Date.now());
       },
       onError: (id, message) => {
         setErrors((prev) => ({ ...prev, [id]: message }));
@@ -75,18 +118,20 @@ export function useMonitor() {
         void saveEvents(next);
       },
     }),
-    [],
+    [ingestPrice],
   );
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [cfg, states, evts, hist, perm] = await Promise.all([
+      const [cfg, states, evts, hist, perm, savedAnalyses, savedBuckets] = await Promise.all([
         loadConfig(),
         loadAlertStates(),
         loadEvents(),
         loadHistory(),
         checkNotificationPermission(),
+        loadAnalyses(),
+        loadHourBuckets(),
       ]);
       if (cancelled) return;
       const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 700;
@@ -95,9 +140,12 @@ export function useMonitor() {
       statesRef.current = states;
       eventsRef.current = evts;
       historyRef.current = hist;
+      analysesRef.current = savedAnalyses;
+      bucketsRef.current = savedBuckets;
       setConfig(resolvedConfig);
       setEvents(evts);
       setHistory(hist);
+      setAnalyses(savedAnalyses);
       setPermission(perm);
       setHydrated(true);
       const engine = new MonitorEngine(states);
@@ -128,10 +176,17 @@ export function useMonitor() {
 
   const resumeFromBackground = useCallback(async (disposed: boolean) => {
     await stopBackgroundMonitor();
-    const latest = await loadAlertStates();
+    const [latestStates, latestAnalyses, latestBuckets] = await Promise.all([
+      loadAlertStates(),
+      loadAnalyses(),
+      loadHourBuckets(),
+    ]);
     if (disposed) return;
-    statesRef.current = latest;
-    engineRef.current?.updateStates(latest);
+    statesRef.current = latestStates;
+    analysesRef.current = latestAnalyses;
+    bucketsRef.current = latestBuckets;
+    engineRef.current?.updateStates(latestStates);
+    setAnalyses(latestAnalyses);
     void engineRef.current?.pollNow();
     void checkNotificationPermission().then(setPermission);
   }, []);
@@ -202,6 +257,10 @@ export function useMonitor() {
     setConfig((prev) => ({ ...prev, cooldownMinutes: minutes }));
   }, []);
 
+  const setCooldownEnabled = useCallback((enabled: boolean) => {
+    setConfig((prev) => ({ ...prev, cooldownEnabled: enabled }));
+  }, []);
+
   const setForegroundService = useCallback((enabled: boolean) => {
     setConfig((prev) => ({ ...prev, foregroundService: enabled }));
   }, []);
@@ -212,8 +271,17 @@ export function useMonitor() {
 
   const resetConfig = useCallback(() => {
     statesRef.current = defaultAlertStates();
+    analysesRef.current = [];
+    bucketsRef.current = {
+      Dev: { hourStart: 0, prices: [] },
+      TB: { hourStart: 0, prices: [] },
+      WIUM: { hourStart: 0, prices: [] },
+    };
     engineRef.current?.updateStates(statesRef.current);
     void saveAlertStates(statesRef.current);
+    void saveAnalyses([]);
+    void saveHourBuckets(bucketsRef.current);
+    setAnalyses([]);
     setConfig(defaultConfig());
   }, []);
 
@@ -254,6 +322,8 @@ export function useMonitor() {
     prices,
     history,
     events,
+    analyses,
+    hourBuckets: bucketsRef.current,
     running,
     hydrated,
     permission,
@@ -263,6 +333,7 @@ export function useMonitor() {
     updateToken,
     updateRange,
     setCooldown,
+    setCooldownEnabled,
     setForegroundService,
     setSidebarCollapsed,
     resetConfig,

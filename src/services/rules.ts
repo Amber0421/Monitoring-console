@@ -3,25 +3,36 @@ export const POLL_INTERVAL_MS = 1000;
 
 export const ALERT_VERB = { buy: '买进', sell: '卖出' } as const;
 
-/**
- * 截断到小数点后 4 位（不是四舍五入）。
- * 加极小容差避免 IEEE754 把 0.0015 * 10000 算成 14.999999 导致误截为 0.0014。
- */
-export function truncate4(value: number): number {
+/** 取用户设置价的小数位数；无小数点返回 0 */
+export function decimalPlaces(input: string): number {
+  const value = input.trim();
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return 0;
+  const dot = value.indexOf('.');
+  return dot < 0 ? 0 : value.length - dot - 1;
+}
+
+/** 按指定小数位截断（直接舍弃，不四舍五入），带浮点误差容差 */
+export function truncateTo(value: number, digits: number): number {
   if (!Number.isFinite(value)) return Number.NaN;
-  return Math.floor(value * 10_000 + 1e-6) / 10_000;
+  if (digits <= 0) return Math.floor(value);
+  const factor = 10 ** Math.min(12, digits);
+  const scaled = value * factor;
+  const epsilon = Math.max(1e-9, Math.abs(scaled) * 1e-9);
+  return Math.floor(scaled + epsilon) / factor;
 }
 
 /**
- * 统一命中规则：实时价与用户阈值都只比对小数点后前四位，
- * 截断后「实时价 >= 阈值」即命中。买入下限、卖出上限共用该规则。
+ * 告警判定：
+ * 买入 —— 实时价按「设置价的小数位数」截断后 <= 设置价（截断后）即触发。
+ * 卖出 —— 实时价按同样位数截断后 >= 设置价（截断后）即触发。
  */
-export function hitThreshold(price: number, threshold: string): boolean {
+export function evaluateAlert(price: number, threshold: string, side: 'buy' | 'sell'): boolean {
   if (!threshold.trim()) return false;
-  const raw = Number(threshold);
-  if (!Number.isFinite(raw)) return false;
-  const p = truncate4(price);
-  const t = truncate4(raw);
-  if (!Number.isFinite(p) || !Number.isFinite(t)) return false;
-  return p >= t;
+  const target = Number(threshold);
+  if (!Number.isFinite(target)) return false;
+  const digits = decimalPlaces(threshold);
+  const current = truncateTo(price, digits);
+  const expected = truncateTo(target, digits);
+  if (!Number.isFinite(current) || !Number.isFinite(expected)) return false;
+  return side === 'buy' ? current <= expected : current >= expected;
 }

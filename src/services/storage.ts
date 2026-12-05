@@ -5,6 +5,8 @@ import type {
   AlertRule,
   AlertState,
   AppConfig,
+  HourBuckets,
+  HourlyAnalysis,
   PriceHistory,
   TokenConfig,
   TokenId,
@@ -14,6 +16,8 @@ const CFG_KEY = 'devium-monitor.config.v1';
 const STATE_KEY = 'devium-monitor.alertState.v1';
 const EVENTS_KEY = 'devium-monitor.events.v1';
 const HISTORY_KEY = 'devium-monitor.priceHistory.v1';
+const ANALYSIS_KEY = 'devium-monitor.hourlyAnalysis.v1';
+const HOUR_TICKS_KEY = 'devium-monitor.hourTicks.v1';
 
 interface SecureLike {
   getSecret(options: { key: string }): Promise<{ value: string | null }>;
@@ -79,12 +83,13 @@ export function defaultConfig(): AppConfig {
     tokens: { Dev: token(), TB: token(), WIUM: token() },
     pollIntervalMs: POLL_INTERVAL_MS,
     cooldownMinutes: 15,
+    cooldownEnabled: true,
     sidebarCollapsed: false,
     foregroundService: true,
   };
 }
 
-/** 兼容旧版区间配置：buy 取 min（下限），sell 取 max（上限）。 */
+/** 兼容旧版区间配置：buy 取 min，sell 取 max。 */
 function normalizeRule(raw: unknown, legacyField: 'min' | 'max'): AlertRule {
   if (!raw || typeof raw !== 'object') return { enabled: false, threshold: '' };
   const item = raw as Record<string, unknown>;
@@ -114,6 +119,8 @@ export function defaultAlertStates(): Record<TokenId, AlertState> {
 
 const EMPTY_HISTORY: PriceHistory = { Dev: [], TB: [], WIUM: [] };
 
+const TOKEN_IDS: TokenId[] = ['Dev', 'TB', 'WIUM'];
+
 export async function loadConfig(): Promise<AppConfig> {
   const saved = parse<Partial<AppConfig>>(await readRaw(CFG_KEY), {});
   const base = defaultConfig();
@@ -126,8 +133,9 @@ export async function loadConfig(): Promise<AppConfig> {
       TB: normalizeToken(rawTokens.TB),
       WIUM: normalizeToken(rawTokens.WIUM),
     },
-    // 每秒采集是硬要求，忽略历史配置中的旧间隔值
     pollIntervalMs: POLL_INTERVAL_MS,
+    cooldownEnabled:
+      typeof saved.cooldownEnabled === 'boolean' ? saved.cooldownEnabled : base.cooldownEnabled,
     foregroundService:
       typeof saved.foregroundService === 'boolean' ? saved.foregroundService : base.foregroundService,
   };
@@ -166,4 +174,36 @@ export async function saveHistory(history: PriceHistory): Promise<void> {
     WIUM: history.WIUM.slice(-120),
   };
   await writeRaw(HISTORY_KEY, JSON.stringify(trimmed));
+}
+
+export async function loadAnalyses(): Promise<HourlyAnalysis[]> {
+  const saved = parse<HourlyAnalysis[]>(await readRaw(ANALYSIS_KEY), []);
+  return Array.isArray(saved) ? saved : [];
+}
+
+export async function saveAnalyses(analyses: HourlyAnalysis[]): Promise<void> {
+  await writeRaw(ANALYSIS_KEY, JSON.stringify(analyses.slice(0, 504)));
+}
+
+export async function loadHourBuckets(): Promise<HourBuckets> {
+  const saved = parse<Partial<HourBuckets>>(await readRaw(HOUR_TICKS_KEY), {});
+  const result: HourBuckets = {
+    Dev: { hourStart: 0, prices: [] },
+    TB: { hourStart: 0, prices: [] },
+    WIUM: { hourStart: 0, prices: [] },
+  };
+  for (const id of TOKEN_IDS) {
+    const item = saved[id];
+    if (item && typeof item.hourStart === 'number' && Array.isArray(item.prices)) {
+      result[id] = {
+        hourStart: item.hourStart,
+        prices: item.prices.filter((value) => Number.isFinite(value)).slice(-4000),
+      };
+    }
+  }
+  return result;
+}
+
+export async function saveHourBuckets(buckets: HourBuckets): Promise<void> {
+  await writeRaw(HOUR_TICKS_KEY, JSON.stringify(buckets));
 }

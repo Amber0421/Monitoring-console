@@ -1,5 +1,5 @@
 import { formatPrice } from '../data/tokens';
-import { hitThreshold, truncate4 } from '../services/rules';
+import { decimalPlaces, truncateTo } from '../services/rules';
 import type { AlertRule, AlertType } from '../types';
 
 interface RangeEditorProps {
@@ -17,15 +17,19 @@ export function RangeEditor({
   onToggle,
   onThresholdChange,
 }: RangeEditorProps) {
-  const raw = Number(rule.threshold);
-  const valid = rule.threshold.trim() !== '' && Number.isFinite(raw);
-  const hit = valid && currentPrice !== null && hitThreshold(currentPrice, rule.threshold);
-  const p4 = currentPrice === null || !Number.isFinite(currentPrice) ? null : truncate4(currentPrice);
-  const label = type === 'buy' ? '买入下限' : '卖出上限';
+  const valid = rule.threshold.trim() !== '' && Number.isFinite(Number(rule.threshold));
+  const digits = decimalPlaces(rule.threshold);
+  const target = valid ? truncateTo(Number(rule.threshold), digits) : null;
+  const current = currentPrice !== null && Number.isFinite(currentPrice)
+    ? truncateTo(currentPrice, digits)
+    : null;
+  const hit = target !== null && current !== null &&
+    (type === 'buy' ? current <= target : current >= target);
+  const label = type === 'buy' ? '买入价' : '卖出价';
   const hint =
     type === 'buy'
-      ? '价格前四位 ≥ 下限 → 推送「XX 买进！！！」'
-      : '价格前四位 ≥ 上限 → 推送「XX 卖出！！！」';
+      ? '实时价截取到同位数 ≤ 设置价 → 推送「XX 买进！！！」'
+      : '实时价截取到同位数 ≥ 设置价 → 推送「XX 卖出！！！」';
 
   return (
     <section className={`range-card ${type}`}>
@@ -46,7 +50,7 @@ export function RangeEditor({
 
       <div className="range-inputs single">
         <label>
-          <span>{label}</span>
+          <span>{label}{valid ? `（按 ${digits} 位小数比对）` : ''}</span>
           <input
             type="number"
             inputMode="decimal"
@@ -60,11 +64,13 @@ export function RangeEditor({
 
       <footer className="range-foot">
         {hit && rule.enabled ? (
-          <span className="range-hit">已命中 · 实时价前四位 ${p4?.toFixed(4)}</span>
+          <span className="range-hit">
+            已命中 · 实时价截取 {digits} 位 ${current?.toFixed(digits)}
+          </span>
         ) : (
           <span>
             当前价 {currentPrice === null ? '--' : `$${formatPrice(currentPrice)}`}
-            {p4 !== null ? ` · 前四位 $${p4.toFixed(4)}` : ''}
+            {current !== null ? ` · 截取 ${digits} 位 $${current.toFixed(digits)}` : ''}
           </span>
         )}
       </footer>

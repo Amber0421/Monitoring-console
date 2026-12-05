@@ -9,6 +9,7 @@ interface SettingsProps {
   foregroundAvailable: boolean;
   onForegroundService: (enabled: boolean) => void;
   onCooldown: (minutes: number) => void;
+  onCooldownToggle: (enabled: boolean) => void;
   onRequestPermission: () => void;
   onToggleRunning: () => void;
   onPollNow: () => void;
@@ -28,6 +29,7 @@ export function Settings({
   foregroundAvailable,
   onForegroundService,
   onCooldown,
+  onCooldownToggle,
   onRequestPermission,
   onToggleRunning,
   onPollNow,
@@ -62,7 +64,19 @@ export function Settings({
           <span className="permission-badge granted">每秒 1 次（固定）</span>
         </div>
         <div className="settings-row">
-          <label htmlFor="cooldown">重复告警间隔（分钟）</label>
+          <label htmlFor="cooldown-enabled">重复提醒冷却开关</label>
+          <label className="switch">
+            <input
+              id="cooldown-enabled"
+              type="checkbox"
+              checked={config.cooldownEnabled}
+              onChange={(event) => onCooldownToggle(event.target.checked)}
+            />
+            <span className="switch-track" />
+          </label>
+        </div>
+        <div className="settings-row">
+          <label htmlFor="cooldown">冷却间隔（分钟）</label>
           <input
             id="cooldown"
             type="number"
@@ -74,8 +88,8 @@ export function Settings({
           />
         </div>
         <p className="settings-note">
-          每次拿到价格立即判断：实时价与阈值都只比对小数点后前四位，截断价 ≥ 阈值即推送。
-          同一方向只有从「未命中」变为「命中」且距上次提醒超过该间隔才会再次推送，避免短时间疯狂弹窗。
+          判定方式：按设置价的小数位数截取实时价（直接舍弃、不四舍五入），买入 ≤ 设置价、卖出 ≥ 设置价即推送。
+          冷却开启时同一方向需满足间隔；关闭时只在条件从「未满足」变为「满足」的瞬间推送一次，避免一秒多条轰炸。
         </p>
         <div className="settings-row">
           <button type="button" className="ghost-btn" onClick={onToggleRunning}>
@@ -125,20 +139,21 @@ export function Settings({
           ))}
         </ul>
         <p className="settings-note">
-          价格取自 DEVIUM Dex 交易对接口，缓存价格历史仅用于走势展示，不参与告警判定。
+          价格取自 DEVIUM Dex 交易对接口。小时分析基于本机实际采集到的每秒价格聚合，
+          缓存价格历史仅用于走势展示，不参与告警判定。
         </p>
       </section>
 
       <section className="settings-card">
         <h3>本地存储</h3>
         <p className="settings-note">
-          币种开关、买入下限、卖出上限、告警开关、保活开关均本地持久化；原生端优先使用安全存储。
+          币种开关、买入价、卖出价、告警开关、冷却设置、保活开关及每小时分析记录均本地持久化；原生端优先使用安全存储。
         </p>
         <button
           type="button"
           className="danger-btn"
           onClick={() => {
-            if (window.confirm('确定恢复默认配置？所有币种阈值与开关将被清空。')) onReset();
+            if (window.confirm('确定恢复默认配置？所有币种阈值、开关与分析记录将被清空。')) onReset();
           }}
         >
           恢复默认配置
